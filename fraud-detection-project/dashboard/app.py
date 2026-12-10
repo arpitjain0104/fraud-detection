@@ -128,3 +128,120 @@ st.caption(
     "banking dataset. Swap in your own anonymized transaction CSV in the same "
     "format (V1..Vn, Time, Amount, Class) to use real data."
 )
+# ==========================================
+# MANUAL FRAUD DETECTION
+# ==========================================
+
+import joblib
+
+st.divider()
+
+st.header("🔍 Manual Fraud Detection")
+
+st.write("Enter transaction details to check whether it is Fraud or Normal.")
+
+# Load trained models
+@st.cache_resource
+def load_fraud_models():
+
+    rf = joblib.load("models/rf_smote.joblib")
+    iso = joblib.load("models/isolation_forest.joblib")
+    scaler = joblib.load("models/scaler.joblib")
+
+    return rf, iso, scaler
+
+
+# Transaction input form
+with st.form("manual_fraud_form"):
+
+    st.subheader("Transaction Information")
+
+    amount = st.number_input(
+        "Transaction Amount",
+        min_value=0.0,
+        value=100.0
+    )
+
+    time = st.number_input(
+        "Transaction Time",
+        min_value=0.0,
+        value=1000.0
+    )
+
+    st.subheader("Transaction Features")
+
+    features = {}
+
+    for i in range(1, 11):
+
+        features[f"V{i}"] = st.number_input(
+            f"Feature V{i}",
+            value=0.0
+        )
+
+    submit = st.form_submit_button("Check Transaction")
+
+
+if submit:
+
+    try:
+
+        rf, iso, scaler = load_fraud_models()
+
+        input_data = {
+            **features,
+            "Time": time,
+            "Amount": amount
+        }
+
+        input_df = pd.DataFrame([input_data])
+
+        # Scale transaction data
+        scaled_data = scaler.transform(input_df)
+
+        # Random Forest Prediction
+        rf_prediction = rf.predict(scaled_data)[0]
+
+        rf_probability = rf.predict_proba(scaled_data)[0][1]
+
+        # Isolation Forest Prediction
+        iso_prediction = iso.predict(scaled_data)[0]
+
+        st.divider()
+
+        st.subheader("Fraud Detection Result")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.write("Random Forest Model")
+
+            if rf_prediction == 1:
+
+                st.error("🚨 FRAUD DETECTED")
+
+            else:
+
+                st.success("✅ NORMAL TRANSACTION")
+
+            st.metric(
+                "Fraud Probability",
+                f"{rf_probability * 100:.2f}%"
+            )
+
+        with col2:
+
+            st.write("Isolation Forest Model")
+
+            if iso_prediction == -1:
+
+                st.error("🚨 SUSPICIOUS TRANSACTION")
+
+            else:
+
+                st.success("✅ NORMAL TRANSACTION")
+
+    except Exception as e:
+
+        st.error(f"Error: {e}")
